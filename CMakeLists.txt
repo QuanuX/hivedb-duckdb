@@ -1,0 +1,45 @@
+# Copyright (c) 2026 QuanuX
+# SPDX-License-Identifier: AGPL-3.0-only
+cmake_minimum_required(VERSION 3.31)
+project(HiveDBDuckDB VERSION 0.2.0 LANGUAGES CXX)
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+find_package(HiveDBPipeline 0.2.0 EXACT CONFIG REQUIRED)
+find_path(HiveDuckDB_INCLUDE_DIR duckdb.h REQUIRED)
+find_library(HiveDuckDB_LIBRARY NAMES duckdb REQUIRED)
+if(NOT TARGET HiveDBDuckDB::native)
+    add_library(HiveDBDuckDB::native UNKNOWN IMPORTED)
+    set_target_properties(HiveDBDuckDB::native PROPERTIES
+        IMPORTED_LOCATION "${HiveDuckDB_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${HiveDuckDB_INCLUDE_DIR}")
+endif()
+add_library(duckdb STATIC src/duckdb.cpp)
+add_library(HiveDB::duckdb ALIAS duckdb)
+set_target_properties(duckdb PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME hivedb_duckdb)
+target_compile_features(duckdb PUBLIC cxx_std_26)
+target_include_directories(duckdb PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+target_link_libraries(duckdb PUBLIC HiveDB::pipeline PRIVATE HiveDBDuckDB::native)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(duckdb PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_executable(hive-duckdb src/main.cpp)
+set_target_properties(hive-duckdb PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
+target_link_libraries(hive-duckdb PRIVATE HiveDB::duckdb)
+install(TARGETS hive-duckdb RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+set(dest "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}")
+install(TARGETS duckdb EXPORT ${PROJECT_NAME}Targets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+install(EXPORT ${PROJECT_NAME}Targets NAMESPACE HiveDB:: DESTINATION "${dest}")
+install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+configure_package_config_file(cmake/Config.cmake.in "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
+    INSTALL_DESTINATION "${dest}")
+write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}ConfigVersion.cmake" COMPATIBILITY ExactVersion)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}ConfigVersion.cmake" DESTINATION "${dest}")
+install(FILES LICENSE NOTICE DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/${PROJECT_NAME}")
+install(FILES README.md DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/${PROJECT_NAME}")
